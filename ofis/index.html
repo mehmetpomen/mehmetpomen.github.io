@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Factomine Ofis</title>
+<style>
+  :root { --bg:#14161c; --panel:#1d2029; --line:#2c303c; --text:#e8e6e1; --muted:#8d93a3; --ok:#4fd18b; --warn:#f2b84b; --bad:#ef5f5f; --accent:#f0c35a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  header { display:flex; align-items:center; gap:14px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; letter-spacing:2px; color:var(--accent); }
+  header .sub { color:var(--muted); font-size:12px; }
+  header .live { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); display:inline-block; }
+  .dot.on { background:var(--ok); box-shadow:0 0 8px var(--ok); }
+  .dot.err { background:var(--bad); }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 330px; gap:16px; padding:16px 20px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  #stage { position:relative; width:100%; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#000; }
+  #office { display:block; width:100%; height:auto; image-rendering:pixelated; }
+  #overlay { position:absolute; inset:0; pointer-events:none; }
+  .tag { position:absolute; transform:translate(-50%, 0); font-size:11px; padding:1px 6px; background:rgba(10,12,16,.8); border:1px solid #3a3f4d; border-radius:3px; white-space:nowrap; }
+  .tag b { font-weight:600; }
+  .tag .role { color:var(--muted); }
+  .bubble { position:absolute; transform:translate(-50%, -100%); max-width:165px; font-size:10.5px; line-height:1.3; padding:5px 8px; background:#f7f3e8; color:#1b1b1b; border:2px solid #1b1b1b; border-radius:4px; box-shadow:2px 2px 0 rgba(0,0,0,.45); }
+  .bubble::after { content:""; position:absolute; left:50%; bottom:-8px; transform:translateX(-50%); border:6px solid transparent; border-top-color:#1b1b1b; }
+  .bubble.done { background:#dff7e8; }
+  .bubble.fail { background:#ffe0e0; }
+  aside { display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px 14px; }
+  .card h2 { margin:0 0 8px; font-size:12px; letter-spacing:1.5px; color:var(--muted); text-transform:uppercase; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:3px 0; border-bottom:1px dashed #2a2e39; }
+  .row:last-child { border-bottom:0; }
+  .row .k { color:var(--muted); }
+  .bar { height:10px; background:#2a2e39; border-radius:2px; overflow:hidden; margin:6px 0 2px; }
+  .bar > i { display:block; height:100%; background:var(--ok); }
+  .bar.warn > i { background:var(--warn); } .bar.bad > i { background:var(--bad); }
+  a { color:#8fc3ff; }
+  .runs div { display:flex; gap:8px; font-size:12px; padding:3px 0; }
+  .runs .t { color:var(--muted); margin-left:auto; white-space:nowrap; }
+  .muted { color:var(--muted); font-size:12px; }
+  button { font:inherit; background:#2b3040; color:var(--text); border:1px solid #444b5e; border-radius:4px; padding:6px 10px; cursor:pointer; }
+  button:hover { background:#353b4f; }
+  #setup { position:fixed; inset:0; background:rgba(5,6,9,.82); display:none; align-items:center; justify-content:center; padding:16px; }
+  #setup .box { max-width:560px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:20px; }
+  #setup ol { padding-left:20px; } #setup li { margin:4px 0; }
+  #setup input { width:100%; font:inherit; padding:8px; margin:8px 0; background:#11131a; color:var(--text); border:1px solid #444b5e; border-radius:4px; }
+  code { background:#11131a; padding:1px 5px; border-radius:3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FACTOMINE ▸ OFİS</h1>
+  <span class="sub">shorts-bot çalışanları canlı</span>
+  <span class="live"><span id="liveDot" class="dot"></span><span id="liveText">bağlanıyor…</span>
+    <button id="settingsBtn" style="padding:3px 8px">⚙</button></span>
+</header>
+<main>
+  <section>
+    <div id="stage"><canvas id="office"></canvas><div id="overlay"></div></div>
+    <p class="muted" id="legend">Çalışan masasında çalışıyorsa bot şu an o adımda demektir. Boştakiler mola veriyor. 20 saniyede bir güncellenir.</p>
+  </section>
+  <aside>
+    <div class="card"><h2>Şu an</h2><div id="now" class="runs"><span class="muted">—</span></div></div>
+    <div class="card"><h2>Bugünün videoları</h2><div id="today"><span class="muted">—</span></div></div>
+    <div class="card"><h2>Bütçe (bu ay)</h2><div id="budget"><span class="muted">—</span></div></div>
+    <div class="card"><h2>Sıradaki işler</h2><div id="next"></div></div>
+    <div class="card"><h2>Son işler</h2><div id="runs" class="runs"><span class="muted">—</span></div></div>
+  </aside>
+</main>
+
+<div id="setup"><div class="box">
+  <h2 style="margin-top:0">Ofise bağlan</h2>
+  <p>Bu sayfa verileri gizli <code>shorts-bot</code> reposundan okur. Bunun için bir kez <b>sadece okuma izinli</b> bir anahtar gir. Anahtar sadece bu tarayıcıda saklanır, hiçbir yere gönderilmez (sadece GitHub'a).</p>
+  <ol>
+    <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+    <li>Ad: <code>ofis-okuma</code>, Expiration: <b>No expiration</b></li>
+    <li>Repository access: <b>Only select repositories → shorts-bot</b></li>
+    <li>Repository permissions: <b>Actions → Read-only</b>, <b>Commit statuses → Read-only</b>, <b>Contents → Read-only</b></li>
+    <li><b>Generate token</b> → kopyala → aşağı yapıştır</li>
+  </ol>
+  <input id="tokenInput" type="password" placeholder="github_pat_..." autocomplete="off">
+  <div style="display:flex; gap:8px; flex-wrap:wrap">
+    <button id="saveToken">Bağlan</button>
+    <button id="demoBtn">Demo izle</button>
+    <button id="forgetToken">Anahtarı sil</button>
+  </div>
+  <p class="muted" id="setupMsg"></p>
+</div></div>
+
+<script>
+"use strict";
+// ---------------- Ayarlar ----------------
+const REPO = "mehmetpomen/shorts-bot";
+const API = `https://api.github.com/repos/${REPO}`;
+const POLL_MS = 20000;
+const W = 384, H = 216;                       // mantiksal piksel cozunurlugu
+const BUDGET = 5.5;
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+// Calisanlar: id = bot/office.py ile ayni
+const AGENTS = [
+  { id:"arastirmaci",  name:"Ece",   role:"Araştırmacı",  shirt:"#2bb3a3", hair:"#3b2416", skin:"#f1c27d" },
+  { id:"senarist",     name:"Can",   role:"Senarist",     shirt:"#ee8a35", hair:"#141414", skin:"#e0ac69" },
+  { id:"editor",       name:"Zeynep",role:"Editör",       shirt:"#9b6ad6", hair:"#7a3e1c", skin:"#f1c27d" },
+  { id:"seslendirmen", name:"Mert",  role:"Seslendirmen", shirt:"#e05252", hair:"#2a1a0e", skin:"#c68642" },
+  { id:"goruntu",      name:"Deniz", role:"Görüntü Yön.", shirt:"#4a86e8", hair:"#d9b36c", skin:"#f6d7b0" },
+  { id:"kurgucu",      name:"Arda",  role:"Kurgucu",      shirt:"#46b35a", hair:"#141414", skin:"#e0ac69" },
+  { id:"yayinci",      name:"Selin", role:"Yayıncı",      shirt:"#e46fa8", hair:"#5a2d0c", skin:"#f6d7b0" },
+  { id:"topluluk",     name:"Ali",   role:"Topluluk",     shirt:"#e8c34a", hair:"#2a1a0e", skin:"#c68642" },
+  { id:"analist",      name:"Defne", role:"Analist",      shirt:"#5560d6", hair:"#1e1e1e", skin:"#f1c27d" },
+  { id:"muhasebe",     name:"Bora",  role:"Muhasebe",     shirt:"#8a8f9c", hair:"#6b6b6b", skin:"#e0ac69" },
+];
+// Is akisi -> o is calisirken sinyal yoksa varsayilan calisan
+const WORKFLOW_AGENT = { "produce.yml":"arastirmaci", "tick.yml":"topluluk", "comments.yml":"topluluk",
+  "research.yml":"arastirmaci", "weekly.yml":"analist", "longform.yml":"senarist", "stats.yml":"analist" };
+const WORKFLOW_TR = { "produce.yml":"Günlük Shorts üretimi", "tick.yml":"Saatlik tetik (yorumlar)", "comments.yml":"Yorumlara cevap",
+  "research.yml":"Akşam araştırması", "weekly.yml":"Haftalık özet", "longform.yml":"Haftalık uzun video",
+  "stats.yml":"İstatistikler", "email-test.yml":"E-posta testi" };
+
+// Uretim hatti: bir adim bitince onceki calisan kagidi sonrakine goturur
+const PIPELINE = ["arastirmaci", "senarist", "editor", "seslendirmen", "goruntu", "kurgucu", "yayinci"];
+const HANDOFF_TEXT = {
+  senarist: "Trend raporunu senariste götürüyor 📄", editor: "Senaryoları editöre götürüyor 📄",
+  seslendirmen: "Onaylı metni seslendirmene götürüyor 📄", goruntu: "Ses dosyasını görüntü yönetmenine götürüyor 🎧",
+  kurgucu: "Görüntüleri kurgucuya götürüyor 🎞️", yayinci: "Bitmiş videoyu yayıncıya götürüyor 💾",
+};
+
+// ---------------- Sahne yerlesimi ----------------
+// 2 sira x 5 masa; her masanin onunde sandalye
+const DESKS = AGENTS.map((a, i) => {
+  const col = i % 5, row = Math.floor(i / 5);
+  return { x: 34 + col * 72, y: 92 + row * 62 };
+});
+const SPOTS = { coffee:{x:22,y:196}, plant:{x:362,y:196}, window:{x:190,y:70}, board:{x:300,y:70} };
+
+const people = AGENTS.map((a, i) => ({
+  ...a, desk: DESKS[i], x: DESKS[i].x, y: DESKS[i].y + 14, tx: null, ty: null,
+  state: "idle", text: "", textState: "", seenAt: 0, walkPhase: 0, nextWander: 4 + Math.random() * 20, away: false,
+  carrying: false, task: null, courierText: "",
+}));
+const deskPapers = {};   // calisan id -> [{t: olusma saniyesi}]
+
+// ---------------- Canvas & DPR ----------------
+const canvas = document.getElementById("office");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+const overlay = document.getElementById("overlay");
+let scale = 1;
+function resize() {
+  const cssW = stage.clientWidth;
+  scale = cssW / W;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(W * scale * dpr);
+  canvas.height = Math.round(H * scale * dpr);
+  canvas.style.height = (H * scale) + "px";
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  buildOverlay();
+}
+window.addEventListener("resize", resize);
+
+// ---------------- Cizim yardimcilari ----------------
+function px(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+
+function trHour() { return Number(new Intl.DateTimeFormat("en-GB", { timeZone:"Europe/Istanbul", hour:"2-digit", hourCycle:"h23" }).format(new Date())); }
+
+function drawRoom(t) {
+  const h = trHour(), night = h >= 20 || h < 7;
+  px(0, 0, W, 64, "#3a3550");                       // duvar
+  px(0, 60, W, 4, "#2a2640");
+  for (let x = 0; x < W; x += 16) px(x, 0, 1, 60, "#403b58");
+  // pencereler (gece/gunduz)
+  for (const wx of [150, 206]) {
+    px(wx, 10, 44, 34, "#1f1c2b");
+    px(wx + 2, 12, 40, 30, night ? "#0d1430" : "#7fc4ef");
+    if (night) { px(wx + 8, 18, 1, 1, "#fff"); px(wx + 30, 24, 1, 1, "#fff"); px(wx + 20, 15, 1, 1, "#fff"); px(wx + 33, 16, 4, 4, "#f4f0c8"); }
+    else { px(wx + 6, 30, 30, 12, "#9bd28c"); px(wx + 28, 16, 6, 6, "#ffe27a"); }
+    px(wx + 21, 12, 2, 30, "#1f1c2b");
+  }
+  // buyuk ekran: kanal logosu
+  px(276, 8, 60, 38, "#111"); px(278, 10, 56, 34, "#1b2333");
+  px(296, 18, 20, 14, "#e02f2f"); px(303, 21, 0, 0, "#fff");
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(303, 21); ctx.lineTo(303, 29); ctx.lineTo(310, 25); ctx.fill();
+  // tabela
+  px(20, 14, 96, 26, "#231f33"); px(22, 16, 92, 22, "#2e2943");
+  ctx.fillStyle = "#f0c35a"; ctx.font = "bold 10px monospace"; ctx.fillText("FACTOMINE", 33, 31);
+  // zemin
+  for (let y = 64; y < H; y += 12) for (let x = 0; x < W; x += 12)
+    px(x, y, 12, 12, ((x / 12 + y / 12) % 2) ? "#6b5a48" : "#735f4b");
+  // kahve makinesi, bitki, sunucu
+  px(10, 176, 24, 24, "#555b66"); px(14, 180, 16, 8, "#2a2e36"); px(20, 192, 4, 6, "#ddd");
+  const blink = Math.floor(t * 2) % 2; px(29, 182, 2, 2, blink ? "#4fd18b" : "#1d6b45");
+  px(352, 184, 18, 14, "#8a5a3c"); px(350, 168, 22, 18, "#3f9c4d"); px(356, 160, 10, 10, "#4fb35f");
+  px(360, 72, 18, 40, "#22252e");
+  for (let i = 0; i < 6; i++) px(363, 76 + i * 6, 12, 3, "#333844"), px(372, 77 + i * 6, 2, 1, ((Math.floor(t * 3) + i) % 3) ? "#4fd18b" : "#1d6b45");
+}
+
+function drawDesk(d, person, t) {
+  const working = person.state === "working";
+  px(d.x - 22, d.y - 4, 44, 4, "#a8794f");           // masa ustu
+  px(d.x - 22, d.y, 44, 14, "#8d6340");
+  px(d.x - 20, d.y + 14, 3, 8, "#5e4129"); px(d.x + 17, d.y + 14, 3, 8, "#5e4129");
+  // monitor
+  px(d.x - 9, d.y - 22, 18, 14, "#1a1a1a");
+  const glow = working ? ((Math.floor(t * 6) % 2) ? "#4b8de0" : "#5aa0f0") : "#20303f";
+  px(d.x - 8, d.y - 21, 16, 12, glow);
+  if (working) for (let i = 0; i < 3; i++) px(d.x - 6, d.y - 19 + i * 3, 6 + ((Math.floor(t * 4) + i * 3) % 7), 1, "#dff1ff");
+  if (person.id === "muhasebe") { px(d.x - 6, d.y - 17, 12, 1, "#4fd18b"); px(d.x - 6, d.y - 14, 8, 1, "#f2b84b"); }
+  px(d.x - 2, d.y - 8, 4, 4, "#1a1a1a");
+  px(d.x - 7, d.y - 3, 14, 2, "#cfcfcf");             // klavye
+  (deskPapers[person.id] || []).forEach((pp, i) => {  // teslim edilen kagitlar (30 sn kalir)
+    if (clock - pp.t > 30) return;
+    px(d.x + 9 + i, d.y - 7 - i * 2, 9, 6, "#f4f1e8"); px(d.x + 10 + i, d.y - 5 - i * 2, 6, 1, "#9aa"); px(d.x + 10 + i, d.y - 3 - i * 2, 5, 1, "#9aa");
+  });
+  // durum lambasi
+  const lamp = person.textState === "fail" ? "#ef5f5f" : working ? "#4fd18b" : "#555";
+  px(d.x + 15, d.y - 8, 3, 3, lamp);
+}
+
+function drawPerson(p, t) {
+  const sitting = !p.away && p.tx === null;
+  const bob = p.state === "working" ? (Math.floor(t * 8) % 2) : 0;
+  const x = Math.round(p.x), y = Math.round(p.y);
+  const step = p.tx !== null ? (Math.floor(p.walkPhase * 8) % 2) : 0;
+  // bacaklar
+  if (sitting) { px(x - 4, y + 7, 3, 3, "#2d3142"); px(x + 1, y + 7, 3, 3, "#2d3142"); }
+  else { px(x - 4, y + 7, 3, 6 - step, "#2d3142"); px(x + 1, y + 7, 3, 5 + step, "#2d3142"); }
+  // govde + kollar
+  px(x - 5, y - 2 + bob, 10, 10, p.shirt);
+  const armY = p.state === "working" ? y + 1 + bob - (Math.floor(t * 10) % 2) : y + 1;
+  px(x - 7, armY, 2, 6, p.shirt); px(x + 5, armY, 2, 6, p.shirt);
+  // kafa
+  px(x - 4, y - 10 + bob, 8, 8, p.skin);
+  px(x - 4, y - 11 + bob, 8, 3, p.hair); px(x - 5, y - 10 + bob, 1, 4, p.hair); px(x + 4, y - 10 + bob, 1, 4, p.hair);
+  if (!sitting || p.state !== "working") { px(x - 2, y - 7 + bob, 1, 1, "#222"); px(x + 1, y - 7 + bob, 1, 1, "#222"); }
+  // elde tasinan dosya
+  if (p.carrying) {
+    const by = y - 1 + (Math.floor(p.walkPhase * 8) % 2);
+    px(x + 4, by, 8, 7, "#1b1b1b"); px(x + 5, by + 1, 6, 5, "#f4f1e8"); px(x + 6, by + 2, 4, 1, "#9aa"); px(x + 6, by + 4, 3, 1, "#9aa");
+  }
+  // kahve fincani molada
+  if (p.away && !p.task && p.tx === null) { px(x + 6, y, 3, 3, "#fff"); px(x + 7, y - 2 - (Math.floor(t * 2) % 2), 1, 1, "#ddd"); }
+}
+
+// ---------------- HTML katmani: isim etiketleri ve balonlar ----------------
+const tagEls = {}, bubbleEls = {};
+function buildOverlay() {
+  overlay.innerHTML = "";
+  for (const p of people) {
+    const tag = document.createElement("div");
+    tag.className = "tag";
+    tag.innerHTML = `<b>${p.name}</b> <span class="role">${p.role}</span>`;
+    tag.style.left = (p.desk.x * scale) + "px"; tag.style.top = ((p.desk.y + 24) * scale) + "px";
+    overlay.appendChild(tag); tagEls[p.id] = tag;
+    const b = document.createElement("div"); b.className = "bubble"; b.style.display = "none";
+    overlay.appendChild(b); bubbleEls[p.id] = b;
+  }
+}
+function updateOverlay() {
+  for (const p of people) {
+    const b = bubbleEls[p.id]; if (!b) continue;
+    const txt = p.courierText || p.text;
+    const show = txt && (p.courierText || p.state === "working" || Date.now() - p.seenAt < 10 * 60 * 1000);
+    b.style.display = show ? "block" : "none";
+    if (!show) continue;
+    if (b.textContent !== txt) b.textContent = txt;
+    b.className = "bubble" + (p.courierText ? "" : p.textState === "success" ? " done" : p.textState === "fail" ? " fail" : "");
+    // yan masalarin balonlari carpismasin: tek/cift sutun farkli yukseklikte; kenarlardan tasmasin
+    const col = DESKS.indexOf(p.desk) % 5;
+    const lift = (col % 2) * 14;
+    const half = b.offsetWidth / 2, maxX = stage.clientWidth - half - 4;
+    b.style.left = Math.max(half + 4, Math.min(maxX, p.x * scale)) + "px";
+    b.style.top = Math.max(b.offsetHeight + 2, (p.y - 16 - lift) * scale) + "px";
+  }
+}
+
+// ---------------- Kagit teslimi ----------------
+function startHandoff(fromId, toId) {
+  const a = people.find(p => p.id === fromId), b = people.find(p => p.id === toId);
+  if (!a || !b || a.state === "working" || a.task) return;
+  a.task = { type: "deliver", to: b };
+  a.carrying = true; a.away = true;
+  a.tx = b.desk.x + 16; a.ty = b.desk.y + 10;
+  a.courierText = HANDOFF_TEXT[toId] || "Dosyayı götürüyor 📄";
+}
+function onArrive(p) {
+  if (!p.task) return;
+  if (p.task.type === "deliver") {
+    const to = p.task.to.id;
+    (deskPapers[to] = deskPapers[to] || []).push({ t: clock });
+    if (deskPapers[to].length > 3) deskPapers[to].shift();
+    p.carrying = false; p.courierText = "";
+    p.task = { type: "return" };
+    p.tx = p.desk.x; p.ty = p.desk.y + 14;
+  } else if (p.task.type === "return") {
+    p.task = null; p.away = false; p.nextWander = 10 + Math.random() * 30;
+  }
+}
+let prevWorking = new Set();
+function detectHandoffs() {
+  const nowWorking = new Set(people.filter(p => p.state === "working").map(p => p.id));
+  for (const id of nowWorking) {
+    if (prevWorking.has(id)) continue;
+    const i = PIPELINE.indexOf(id);
+    if (i > 0) startHandoff(PIPELINE[i - 1], id);
+  }
+  prevWorking = nowWorking;
+}
+
+// ---------------- Guncelleme (deltaTime) ----------------
+const WALK_SPEED = 26; // mantiksal piksel / sn
+const COURIER_SPEED = 48;
+function updatePeople(dt) {
+  for (const p of people) {
+    if (p.state === "working" && !p.task && (p.away || p.tx !== null) && !(p.tx === p.desk.x && p.ty === p.desk.y + 14)) {
+      p.away = false; p.tx = p.desk.x; p.ty = p.desk.y + 14;     // ise cagrildi: masaya don
+    }
+    if (p.tx !== null) {
+      const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy);
+      const speed = p.task ? COURIER_SPEED : WALK_SPEED;
+      if (dist < 1) { p.x = p.tx; p.y = p.ty; p.tx = p.ty = null; onArrive(p); if (!p.task && !p.away) p.away = false; }
+      else { const s = Math.min(dist, speed * dt); p.x += dx / dist * s; p.y += dy / dist * s; p.walkPhase += dt; }
+      continue;
+    }
+    if (p.task) continue;
+    if (p.state !== "working") {
+      p.nextWander -= dt;
+      if (p.nextWander <= 0) {
+        if (p.away) { p.away = false; p.tx = p.desk.x; p.ty = p.desk.y + 14; p.nextWander = 15 + Math.random() * 40; }
+        else {
+          const spots = Object.values(SPOTS); const s = spots[Math.floor(Math.random() * spots.length)];
+          p.away = true; p.tx = s.x + (Math.random() * 16 - 8); p.ty = s.y - 10 + Math.random() * 6; p.nextWander = 6 + Math.random() * 10;
+        }
+      }
+    }
+  }
+}
+
+let last = performance.now(), clock = 0;
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1); last = now; clock += dt;
+  updatePeople(dt);
+  ctx.clearRect(0, 0, W, H);
+  drawRoom(clock);
+  // derinlik sirasi: once arka sira masalar, sonra y'ye gore kisiler
+  const items = [];
+  people.forEach(p => { items.push({ y: p.desk.y, draw: () => drawDesk(p.desk, p, clock) }); items.push({ y: p.y + 0.5, draw: () => drawPerson(p, clock) }); });
+  items.sort((a, b) => a.y - b.y).forEach(i => i.draw());
+  updateOverlay();
+  requestAnimationFrame(frame);
+}
+
+// ---------------- Veri ----------------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const fmtTime = iso => new Date(iso).toLocaleString("tr-TR", { timeZone:"Europe/Istanbul", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
+let token = localStorage.getItem("ofisToken") || "";
+
+async function gh(path, raw = false) {
+  const r = await fetch(path.startsWith("http") ? path : API + path, {
+    headers: { Authorization: `Bearer ${token}`, Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" },
+    cache: "no-store",
+  });
+  if (!r.ok) throw new Error(`${r.status} ${path}`);
+  return raw ? r.text() : r.json();
+}
+
+function setLive(ok, text) { $("liveDot").className = "dot " + (ok ? "on" : "err"); $("liveText").textContent = text; }
+
+function applyAgents(active, recentDone) {
+  queueMicrotask(detectHandoffs);
+  const busyWorkflows = new Set();
+  for (const p of people) { p.state = "idle"; }
+  for (const [agent, st] of Object.entries(recentDone)) {
+    const p = people.find(x => x.id === agent); if (!p) continue;
+    p.text = st.description; p.textState = st.state === "success" ? "success" : st.state === "pending" ? "" : "fail"; p.seenAt = Date.parse(st.created_at);
+  }
+  for (const [agent, st] of Object.entries(active)) {
+    const p = people.find(x => x.id === agent); if (!p) continue;
+    p.text = st.description; p.seenAt = Date.now();
+    if (st.state === "pending") { p.state = "working"; p.textState = ""; }
+    else p.textState = st.state === "success" ? "success" : "fail";
+  }
+  return busyWorkflows;
+}
+
+function renderPanels(runs, inProgress, state, spend) {
+  // Su an
+  $("now").innerHTML = inProgress.length
+    ? inProgress.map(r => `<div><span>⚙️ ${esc(WORKFLOW_TR[r.path.split("/").pop()] || r.name)}</span><span class="t">${fmtTime(r.run_started_at)}</span></div>`).join("")
+    : `<span class="muted">Şu an çalışan iş yok — ekip mola veriyor ☕</span>`;
+  // Son isler
+  $("runs").innerHTML = runs.slice(0, 8).map(r => {
+    const icon = r.status !== "completed" ? "⏳" : r.conclusion === "success" ? "✅" : r.conclusion === "skipped" || r.conclusion === "cancelled" ? "⏭️" : "❌";
+    return `<div><span>${icon} ${esc(WORKFLOW_TR[r.path.split("/").pop()] || r.name)}</span><span class="t">${fmtTime(r.created_at)}</span></div>`;
+  }).join("") || `<span class="muted">—</span>`;
+  // Bugunun videolari
+  const lr = state?.last_run || {};
+  $("today").innerHTML = (lr.videos || []).length
+    ? `<div class="muted">${esc(lr.date)} · ${lr.scripts_approved ?? "?"}/${lr.scripts_written ?? "?"} senaryo onaylandı · $${(lr.cost_usd ?? 0).toFixed(3)}</div>` +
+      lr.videos.map(v => `<div class="row"><span>${v.video_id ? `<a href="https://youtube.com/shorts/${esc(v.video_id)}" target="_blank" rel="noopener">${esc(v.title)}</a>` : esc(v.title)}</span><span class="k">${v.suggested_at ? fmtTime(v.suggested_at) : ""}</span></div>`).join("")
+    : `<span class="muted">Bugün henüz video yok.</span>`;
+  // Butce
+  const used = spend?.usd ?? 0, pct = Math.min(100, used / BUDGET * 100);
+  const cls = pct > 90 ? "bad" : pct > 70 ? "warn" : "";
+  $("budget").innerHTML = `<div class="row"><span class="k">Harcanan</span><span>$${used.toFixed(2)} / $${BUDGET.toFixed(2)}</span></div>
+    <div class="bar ${cls}"><i style="width:${pct.toFixed(1)}%"></i></div>
+    <div class="row"><span class="k">Claude çağrısı</span><span>${spend?.calls ?? 0}</span></div>
+    <div class="row"><span class="k">Takip edilen rakip</span><span>${Object.keys(state?.competitors || {}).length}</span></div>`;
+  const bora = people.find(p => p.id === "muhasebe");
+  bora.text = `Bu ay $${used.toFixed(2)} / $${BUDGET.toFixed(2)} harcandı`; bora.textState = pct > 90 ? "fail" : "success"; bora.seenAt = Date.now();
+}
+
+function renderNext() {
+  const now = new Date();
+  const tr = new Date(now.toLocaleString("en-US", { timeZone:"Europe/Istanbul" }));
+  const items = [];
+  const at = (h, m, label, dayFilter) => {
+    for (let add = 0; add < 8; add++) {
+      const d = new Date(tr); d.setDate(d.getDate() + add); d.setHours(h, m, 0, 0);
+      if (d > tr && (!dayFilter || dayFilter(d.getDay()))) { items.push({ d, label }); return; }
+    }
+  };
+  at(12, 5, "Günlük Shorts üretimi");
+  at(20, 0, "1. video yayına girer");
+  at(22, 5, "Akşam araştırması");
+  at(3, 0, "2. video yayına girer");
+  at(13, 5, "Haftalık uzun video", d => d === 6);
+  at(13, 5, "Haftalık özet", d => d === 1);
+  items.sort((a, b) => a.d - b.d);
+  $("next").innerHTML = items.slice(0, 5).map(i => `<div class="row"><span>${i.label}</span><span class="k">${i.d.toLocaleDateString("tr-TR", { weekday:"short" })} ${String(i.d.getHours()).padStart(2, "0")}:${String(i.d.getMinutes()).padStart(2, "0")}</span></div>`).join("")
+    + `<div class="muted" style="margin-top:6px">Yorumlar her saat başı +5 dk</div>`;
+}
+
+async function poll() {
+  renderNext();
+  if (DEMO) return demoTick();
+  if (!token) { $("setup").style.display = "flex"; setLive(false, "bağlı değil"); return; }
+  try {
+    const runsResp = await gh("/actions/runs?per_page=15");
+    const runs = runsResp.workflow_runs || [];
+    const inProgress = runs.filter(r => r.status === "in_progress" || r.status === "queued");
+    const active = {}, recentDone = {};
+    // Calisan islerin sinyalleri
+    for (const r of inProgress) {
+      const sts = await gh(`/commits/${r.head_sha}/statuses?per_page=100`);
+      const since = Date.parse(r.run_started_at || r.created_at);
+      for (const s of sts) {
+        if (!s.context.startsWith("ofis/") || Date.parse(s.created_at) < since) continue;
+        const agent = s.context.slice(5);
+        if (!active[agent]) active[agent] = s;  // en yenisi ilk gelir
+      }
+      const def = WORKFLOW_AGENT[r.path.split("/").pop()];
+      if (def && !active[def]) active[def] = { state:"pending", description: (WORKFLOW_TR[r.path.split("/").pop()] || r.name) + " başladı", created_at: r.run_started_at };
+    }
+    // Son biten islerin balonlari (10 dk gorunur)
+    const lastDone = runs.filter(r => r.status === "completed").slice(0, 3);
+    for (const r of lastDone) {
+      const sts = await gh(`/commits/${r.head_sha}/statuses?per_page=100`);
+      for (const s of sts) if (s.context.startsWith("ofis/") && !recentDone[s.context.slice(5)]) recentDone[s.context.slice(5)] = s;
+    }
+    applyAgents(active, recentDone);
+    let state = null, spend = null;
+    try { state = JSON.parse(await gh("/contents/state/state.json", true)); } catch (e) {}
+    try { spend = JSON.parse(await gh("/contents/state/spend.json", true)); } catch (e) {}
+    renderPanels(runs, inProgress, state, spend);
+    setLive(true, inProgress.length ? `canlı · ${inProgress.length} iş çalışıyor` : "canlı · ekip molada");
+  } catch (e) {
+    setLive(false, "bağlantı hatası: " + e.message);
+    if (String(e.message).startsWith("401") || String(e.message).startsWith("403") || String(e.message).startsWith("404")) $("setup").style.display = "flex";
+  }
+}
+
+// ---------------- Demo modu (anahtarsiz gosterim) ----------------
+const DEMO_STEPS = [
+  ["arastirmaci", "ABD'de trend Shorts'ları ve rakipleri tarıyor"], ["senarist", "3 senaryo yazıyor"],
+  ["editor", "Bilgileri ve YouTube kurallarını kontrol ediyor"], ["seslendirmen", "Seslendiriyor: Which Is Hotter?"],
+  ["goruntu", "16 sahne için stok görüntü arıyor"], ["goruntu", "Kapak karesini seçiyor"],
+  ["kurgucu", "Montaj: kanca, altyazı, müzik (space)"], ["yayinci", "YouTube'a yüklüyor: Which Is Hotter?"],
+  ["topluluk", "4 yoruma cevap yazıyor"], ["analist", "Haftanın videolarını analiz ediyor"],
+];
+let demoIndex = 0;
+function demoTick() {
+  const [agent, text] = DEMO_STEPS[demoIndex % DEMO_STEPS.length];
+  const prev = DEMO_STEPS[(demoIndex + DEMO_STEPS.length - 1) % DEMO_STEPS.length];
+  const now = new Date().toISOString();
+  applyAgents({ [agent]: { state:"pending", description:text, created_at:now } },
+              { [prev[0]]: { state:"success", description:"İşini bitirdi", created_at:now } });
+  renderPanels(
+    [{ path:".github/workflows/produce.yml", name:"produce", status:"in_progress", created_at:now, run_started_at:now },
+     { path:".github/workflows/tick.yml", name:"tick", status:"completed", conclusion:"success", created_at:now }],
+    [{ path:".github/workflows/produce.yml", name:"produce", run_started_at:now }],
+    { last_run:{ date:"2026-12-17", scripts_written:3, scripts_approved:3, cost_usd:0.132,
+      videos:[{ title:"Which Is Hotter: Lightning or the Sun? #shorts", video_id:"G8YxnpNTWZA", suggested_at:"2026-12-17T12:00:00-05:00" },
+              { title:"Everest vs Mauna Kea: Which Mountain Is Taller? #shorts", video_id:"C8mTxpkQylk", suggested_at:"2026-12-17T19:00:00-05:00" }] },
+      competitors:Object.fromEntries([...Array(40)].map((_, i) => [i, 1])) },
+    { usd:0.36, calls:8 });
+  setLive(true, "DEMO · gerçek veri değil");
+  demoIndex++;
+}
+
+// ---------------- Kurulum penceresi ----------------
+$("settingsBtn").onclick = () => { $("setup").style.display = "flex"; };
+$("saveToken").onclick = () => {
+  const v = $("tokenInput").value.trim();
+  if (!v.startsWith("github_pat_") && !v.startsWith("ghp_")) { $("setupMsg").textContent = "Bu bir GitHub anahtarına benzemiyor (github_pat_ ile başlamalı)."; return; }
+  token = v; localStorage.setItem("ofisToken", v); $("tokenInput").value = ""; $("setup").style.display = "none"; poll();
+};
+$("demoBtn").onclick = () => { location.search = "?demo"; };
+$("forgetToken").onclick = () => { localStorage.removeItem("ofisToken"); token = ""; $("setupMsg").textContent = "Anahtar bu tarayıcıdan silindi."; };
+
+resize();
+requestAnimationFrame(frame);
+poll();
+setInterval(poll, DEMO ? 9000 : POLL_MS);
+</script>
+</body>
+</html>
