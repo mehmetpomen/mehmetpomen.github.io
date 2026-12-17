@@ -424,15 +424,15 @@ function renderNext() {
       if (d > tr && (!dayFilter || dayFilter(d.getDay()))) { items.push({ d, label }); return; }
     }
   };
-  at(12, 5, "Günlük Shorts üretimi");
+  at(12, 0, "Günlük Shorts üretimi");
   at(20, 0, "1. video yayına girer");
-  at(22, 5, "Akşam araştırması");
+  at(22, 0, "Akşam araştırması");
   at(3, 0, "2. video yayına girer");
-  at(13, 5, "Haftalık uzun video", d => d === 6);
-  at(13, 5, "Haftalık özet", d => d === 1);
+  at(13, 0, "Haftalık uzun video", d => d === 6);
+  at(10, 0, "Haftalık özet", d => d === 1);
   items.sort((a, b) => a.d - b.d);
   $("next").innerHTML = items.slice(0, 5).map(i => `<div class="row"><span>${i.label}</span><span class="k">${i.d.toLocaleDateString("tr-TR", { weekday:"short" })} ${String(i.d.getHours()).padStart(2, "0")}:${String(i.d.getMinutes()).padStart(2, "0")}</span></div>`).join("")
-    + `<div class="muted" style="margin-top:6px">Yorumlar her saat başı +5 dk</div>`;
+    + `<div class="muted" style="margin-top:6px">Yorumlar her saat başı</div>`;
 }
 
 async function poll() {
